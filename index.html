@@ -1,144 +1,285 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Smart Bus Occupancy Dashboard</title>
+<title>Smart Bus Monitoring</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <style>
-    body {
-      font-family: Arial;
-      background: linear-gradient(to right, #1e3c72, #2a5298);
-      color: white;
-      text-align: center;
-      margin-top: 50px;
-    }
-
-    h1 {
-      margin-bottom: 30px;
-    }
-
-    .card {
-      background: rgba(255,255,255,0.1);
-      padding: 30px;
-      border-radius: 15px;
-      width: 350px;
-      margin: auto;
-      box-shadow: 0 0 25px rgba(0,0,0,0.4);
-    }
-
-    .value {
-      font-size: 40px;
-      font-weight: bold;
-      margin-bottom: 15px;
-    }
-
-    .status {
-      font-size: 22px;
-      margin-top: 15px;
-      font-weight: bold;
-    }
-
-    /* LED Indicator Section */
-    .indicator {
-      margin-top: 25px;
-      text-align: left;
-    }
-
-    .row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin: 10px 0;
-      font-size: 18px;
-    }
-
-    .dot {
-      width: 25px;
-      height: 25px;
-      border-radius: 50%;
-      background: #555;
-      transition: 0.3s ease;
-      box-shadow: 0 0 10px rgba(0,0,0,0.3);
-    }
-  </style>
+<style>
+body{
+font-family: Arial, sans-serif;
+margin:0;
+background: linear-gradient(135deg,#1e3c72,#2a5298);
+color:white;
+text-align:center;
+}
+.header{
+padding:20px;
+font-size:28px;
+font-weight:bold;
+}
+.container{
+background:white;
+color:black;
+margin:20px auto;
+padding:20px;
+border-radius:12px;
+width:90%;
+max-width:600px;
+box-shadow:0 10px 25px rgba(0,0,0,0.3);
+}
+select,input,button{
+padding:10px;
+margin:10px;
+width:80%;
+border-radius:8px;
+border:1px solid #ccc;
+font-size:16px;
+}
+button{
+background:#2a5298;
+color:white;
+cursor:pointer;
+}
+.busCard{
+padding:12px;
+margin:10px 0;
+border-radius:10px;
+cursor:pointer;
+font-weight:bold;
+color:white;
+}
+.green{background:#28a745;}
+.orange{background:#ff9800;}
+.red{background:#dc3545;}
+.dashboard{
+background:white;
+color:black;
+margin:20px auto;
+padding:20px;
+border-radius:12px;
+width:90%;
+max-width:600px;
+display:none;
+}
+.statusBox{
+font-size:20px;
+margin:10px;
+padding:10px;
+border-radius:8px;
+color:white;
+}
+</style>
 </head>
 
 <body>
 
-<h1>🚌 Smart Bus Monitoring</h1>
+<div class="header">Smart Bus Live Monitoring</div>
 
-<div class="card">
-  <p>Passenger Count</p>
-  <div class="value" id="count">0</div>
+<div class="container" id="homeSection">
 
-  <p>Occupancy (%)</p>
-  <div class="value" id="occupancy">0%</div>
+<select id="languageSelect">
+<option value="en">English</option>
+<option value="te">తెలుగు</option>
+</select>
 
-  <div class="status" id="status">No Data</div>
+<br>
 
-  <!-- LED Indicators -->
-  <div class="indicator">
-    <div class="row">
-      <span>Seats Available</span>
-      <div class="dot" id="available"></div>
-    </div>
+<input type="text" id="fromPlace" placeholder="From">
+<input type="text" id="toPlace" placeholder="To">
 
-    <div class="row">
-      <span>Moderate</span>
-      <div class="dot" id="moderate"></div>
-    </div>
+<br>
 
-    <div class="row">
-      <span>Overload</span>
-      <div class="dot" id="overload"></div>
-    </div>
-  </div>
+<button onclick="searchBus()">Search Bus</button>
+
+<div id="busList"></div>
+
 </div>
 
-<script type="module">
+<div class="dashboard" id="dashboard">
+<h2 id="busTitle"></h2>
+<p id="passengerCount"></p>
+<p id="occupancy"></p>
+<div id="statusBox" class="statusBox"></div>
+<br>
+<button onclick="goBack()">Back</button>
+</div>
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
 
-const firebaseConfig = {
-  apiKey: "AIzaSyDroxiF7psdPZwd3rL1gA9ShQ5YdUnc8aE",
-  databaseURL: "https://bus-occupancy-monitoring-default-rtdb.asia-southeast1.firebasedatabase.app"
+<script>
+var firebaseConfig = {
+apiKey: "YOUR_API_KEY",
+authDomain: "bus-occupancy-monitoring.firebaseapp.com",
+databaseURL: "https://bus-occupancy-monitoring-default-rtdb.asia-southeast1.firebasedatabase.app",
+projectId: "bus-occupancy-monitoring",
+storageBucket: "bus-occupancy-monitoring.firebasestorage.app",
+messagingSenderId: "468678835944",
+appId: "1:468678835944:web:380be13cd2bbc3468f135d"
 };
 
-const app = initializeApp(firebaseConfig);
-const database = getDatabase(app);
-const busRef = ref(database, 'bus');
+firebase.initializeApp(firebaseConfig);
+var database = firebase.database();
 
-onValue(busRef, (snapshot) => {
-  const data = snapshot.val();
+let language="en";
 
-  if (data) {
-    document.getElementById("count").innerText = data.passengerCount;
-    document.getElementById("occupancy").innerText = data.occupancy + "%";
-    document.getElementById("status").innerText = data.status;
-
-    updateLED(data.occupancy);
-  }
+document.getElementById("languageSelect").addEventListener("change",function(){
+language=this.value;
 });
 
-function updateLED(occupancy) {
+const teluguPlaces={
+"Rajam":"రాజాం",
+"Vizag":"విశాఖపట్నం",
+"Vizianagaram":"విజయనగరం",
+"Srikakulam":"శ్రీకాకుళం"
+};
 
-  // Reset all LEDs
-  document.getElementById("available").style.background = "#555";
-  document.getElementById("moderate").style.background = "#555";
-  document.getElementById("overload").style.background = "#555";
+const buses=[
+{from:"Vizag",to:"Srikakulam",count:20,capacity:40},
+{from:"Rajam",to:"Vizianagaram",count:38,capacity:40},
+{from:"Srikakulam",to:"Vizag",count:40,capacity:40},
+{from:"Vizianagaram",to:"Rajam",count:10,capacity:40}
+];
 
-  if (occupancy < 50) {
-    document.getElementById("available").style.background = "lime";
-  } 
-  else if (occupancy < 80) {
-    document.getElementById("moderate").style.background = "orange";
-  } 
-  else {
-    document.getElementById("overload").style.background = "red";
-  }
+let realTimeBus = null;
+
+firebase.database().ref("buses/Rajam_Vizag").on("value", function(snapshot){
+
+    console.log("Firebase Data:", snapshot.val());
+
+    let data = snapshot.val();
+
+    if(data){
+        realTimeBus = {
+            from: "Rajam",
+            to: "Vizag",
+            count: data.passengerCount,
+            capacity: data.capacity
+        };
+    } else {
+        realTimeBus = null;
+    }
+
+});
+
+function searchBus(){
+
+let from=document.getElementById("fromPlace").value.trim();
+let to=document.getElementById("toPlace").value.trim();
+
+if(from==""||to==""){
+alert("Please enter From and To places");
+return;
 }
 
-</script>
+let fromLower=from.toLowerCase();
+let toLower=to.toLowerCase();
 
+let allBuses=[...buses];
+
+if(realTimeBus){
+allBuses.unshift(realTimeBus);
+}
+
+let filtered=allBuses.filter(b=>
+b.from.toLowerCase()==fromLower &&
+b.to.toLowerCase()==toLower
+);
+
+if(fromLower=="rajam" && toLower=="vizag" && realTimeBus==null){
+document.getElementById("busList").innerHTML=
+`<div class="busCard green">
+Bus is at Bus Stand (Not Started Yet)
+</div>`;
+return;
+}
+
+if(filtered.length==0){
+document.getElementById("busList").innerHTML=
+"<div style='color:white;margin-top:10px;'>No Bus Found</div>";
+return;
+}
+
+filtered.sort((a,b)=>getStatusValue(a)-getStatusValue(b));
+
+let listHTML="";
+
+filtered.forEach((bus,index)=>{
+let statusClass=getStatusClass(bus);
+
+let fromName=language=="te"?teluguPlaces[bus.from]:bus.from;
+let toName=language=="te"?teluguPlaces[bus.to]:bus.to;
+
+listHTML+=`
+<div class="busCard ${statusClass}" onclick="openDashboard(${index})">
+${fromName} → ${toName}
+</div>`;
+});
+
+document.getElementById("busList").innerHTML=listHTML;
+window.filteredBuses=filtered;
+}
+
+function getStatusValue(bus){
+let percent=(bus.count/bus.capacity)*100;
+if(percent<60) return 1;
+if(percent<90) return 2;
+return 3;
+}
+
+function getStatusClass(bus){
+let percent=(bus.count/bus.capacity)*100;
+if(percent<60) return "green";
+if(percent<90) return "orange";
+return "red";
+}
+
+function openDashboard(index){
+
+let bus=window.filteredBuses[index];
+document.getElementById("homeSection").style.display="none";
+document.getElementById("dashboard").style.display="block";
+
+let percent=((bus.count/bus.capacity)*100).toFixed(1);
+
+let fromName=language=="te"?teluguPlaces[bus.from]:bus.from;
+let toName=language=="te"?teluguPlaces[bus.to]:bus.to;
+
+let statusText="";
+let statusColor="";
+
+if(percent<60){
+statusText=language=="te"?"సీట్లు ఖాళీగా ఉన్నాయి":"Seats Available";
+statusColor="#28a745";
+}
+else if(percent<90){
+statusText=language=="te"?"మధ్యస్థంగా నిండి ఉంది":"Moderate";
+statusColor="#ff9800";
+}
+else{
+statusText=language=="te"?"ఓవర్లోడ్":"Overloaded";
+statusColor="#dc3545";
+}
+
+if(language=="te"){
+document.getElementById("busTitle").innerText=fromName+" నుండి "+toName;
+document.getElementById("passengerCount").innerText="ప్రయాణికులు: "+bus.count;
+document.getElementById("occupancy").innerText="ఆక్యుపెన్సీ: "+percent+"%";
+}else{
+document.getElementById("busTitle").innerText=fromName+" → "+toName;
+document.getElementById("passengerCount").innerText="Passenger Count: "+bus.count;
+document.getElementById("occupancy").innerText="Occupancy: "+percent+"%";
+}
+
+let box=document.getElementById("statusBox");
+box.innerText=statusText;
+box.style.background=statusColor;
+}
+
+function goBack(){
+document.getElementById("dashboard").style.display="none";
+document.getElementById("homeSection").style.display="block";
+}
+</script>
 </body>
 </html>
